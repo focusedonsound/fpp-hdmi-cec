@@ -278,7 +278,10 @@ if ($action === "add_presets" || $action === "remove_presets") {
     $raw = fppApiGetConfigFile("commandPresets.json");
     if ($raw !== null) {
         $j = @json_decode($raw, true);
-        if (is_array($j)) $existing = $j;
+        // FPP stores presets as {"commands":[...]}. Older builds of this plugin
+        // wrote a bare [...] array (which crashed fppd — issue #3), so accept
+        // both shapes on read and normalise to the inner list.
+        if (is_array($j)) $existing = (isset($j["commands"]) && is_array($j["commands"])) ? $j["commands"] : $j;
     }
 
     if ($action === "add_presets") {
@@ -292,7 +295,10 @@ if ($action === "add_presets" || $action === "remove_presets") {
         $msg = "HDMI command presets removed from FPP.";
     }
 
-    $data = json_encode(array_values($existing), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    // Write the shape FPP expects: {"commands":[...]}. A bare top-level array makes
+    // fppd's CommandManager::LoadPresets() throw Json::LogicError and abort on the
+    // next start (issue #3), which no reboot can clear.
+    $data = json_encode(["commands" => array_values($existing)], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     if (!fppApiPostConfigFile("commandPresets.json", $data)) respond(false, "Failed to save presets file.");
 
     respond(true, $msg, ["preset_count" => count($existing)]);
@@ -304,7 +310,10 @@ if ($action === "preset_status") {
     $raw = fppApiGetConfigFile("commandPresets.json");
     if ($raw !== null) {
         $j = @json_decode($raw, true);
-        if (is_array($j)) $existing = $j;
+        // FPP stores presets as {"commands":[...]}. Older builds of this plugin
+        // wrote a bare [...] array (which crashed fppd — issue #3), so accept
+        // both shapes on read and normalise to the inner list.
+        if (is_array($j)) $existing = (isset($j["commands"]) && is_array($j["commands"])) ? $j["commands"] : $j;
     }
     $names    = array_column($existing, "name");
     $registered = in_array("CEC - TV On", $names);
